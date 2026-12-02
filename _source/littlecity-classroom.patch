@@ -1,7 +1,7 @@
 From fc5ea304617432a4a931012724341fbc9c0bba87 Mon Sep 17 00:00:00 2001
 From: claude <noreply@anthropic.com>
 Date: Tue, 1 Dec 2026 23:07:15 +0900
-Subject: [PATCH 1/2] Classroom version: teacher lock, find mode, missions,
+Subject: [PATCH 1/3] Classroom version: teacher lock, find mode, missions,
  ranking, gallery
 
 ---
@@ -1306,7 +1306,7 @@ index 19eed44..04196cc 100644
 From b59073a1fe0bd88ab11147bb98cb15265b955875 Mon Sep 17 00:00:00 2001
 From: claude <noreply@anthropic.com>
 Date: Wed, 2 Dec 2026 09:05:05 +0900
-Subject: [PATCH 2/2] Use shared paperboom Firebase with anonymous sign-in
+Subject: [PATCH 2/3] Use shared paperboom Firebase with anonymous sign-in
 
 ---
  src/classroom/config.ts | 26 +++++++++++++++-----------
@@ -1365,6 +1365,297 @@ index 99f919d..9f2f2c5 100644
    store()
      .then((st) => {
        s = st;
+-- 
+2.43.0
+
+
+From c4b58323896a379b559c16ed08ae1e132b289d3a Mon Sep 17 00:00:00 2001
+From: claude <noreply@anthropic.com>
+Date: Wed, 2 Dec 2026 10:20:46 +0900
+Subject: [PATCH 3/3] Per-class rooms (?ban=1..5): separate lock, missions,
+ ranking, gallery
+
+---
+ src/classroom/config.ts  | 20 +++++++++++++++++-
+ src/classroom/hub.ts     |  7 ++++---
+ src/classroom/lock.ts    | 32 +++++++++++++++++++++++++++--
+ src/classroom/teacher.ts | 44 ++++++++++++++++++++++++++++++----------
+ teacher.html             | 14 ++++++++++++-
+ 5 files changed, 99 insertions(+), 18 deletions(-)
+
+diff --git a/src/classroom/config.ts b/src/classroom/config.ts
+index 9f2f2c5..b063995 100644
+--- a/src/classroom/config.ts
++++ b/src/classroom/config.ts
+@@ -22,12 +22,30 @@ export const CLASSROOM = {
+   maxOpenMs: 12 * 60 * 60 * 1000,
+   /** 학생 번호 칸 수 */
+   seats: 25,
++  /** 반 수: 주소 뒤 ?ban=1 ~ ?ban=5 로 반마다 잠금·미션·순위판·갤러리가 따로예요. */
++  classes: 5,
+ };
+ 
++const params = new URLSearchParams(location.search);
++/** 주소의 반 번호 (?ban=3 → 3), 없으면 0 */
++export function banNo(): number {
++  const n = Number(params.get('ban'));
++  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : 0;
++}
+ export function roomName(): string {
+-  const p = new URLSearchParams(location.search).get('room');
++  if (banNo()) return 'ban' + banNo();
++  const p = params.get('room');
+   return ((p || CLASSROOM.room) + '').replace(/[.#$[\]/\s]/g, '').slice(0, 40) || 'littlecity';
+ }
++/** 반을 골라야 하는지 (?ban 도 ?room 도 없을 때) */
++export const needClass = (): boolean => !banNo() && !params.has('room');
++/** 같은 페이지를 다른 반으로 (시험 모드 표시는 그대로) */
++export function urlForClass(n: number, page = location.pathname): string {
++  const q = new URLSearchParams();
++  q.set('ban', String(n));
++  if (params.has('demo')) q.set('demo', '');
++  return location.origin + page + '?' + q.toString().replace(/=$/, '').replace(/=&/g, '&');
++}
+ export const DEMO = new URLSearchParams(location.search).has('demo');
+ 
+ // ── 저장소: Firebase 또는 시험용 localStorage ────────────────────────────
+diff --git a/src/classroom/hub.ts b/src/classroom/hub.ts
+index 27581cc..1cdf79d 100644
+--- a/src/classroom/hub.ts
++++ b/src/classroom/hub.ts
+@@ -1,7 +1,7 @@
+ // 학생 화면의 교실 기능: 번호·이름, 도감 모으기(순위판), 찾기 모드, 선생님 미션, 마을 자랑하기.
+ // 게임은 건드리지 않고 window.__lc (게임의 디버그 손잡이)와 도감 화면(DOM)만 써요.
+ 
+-import { base, CLASSROOM, roomName, store, type Player, type Settings, type Store } from './config';
++import { banNo, base, CLASSROOM, roomName, store, type Player, type Settings, type Store } from './config';
+ 
+ interface Lc {
+   ui: { guide: { found(): string[]; open(): void; el: HTMLElement } };
+@@ -114,7 +114,8 @@ export function startHub(isLocked: () => boolean): void {
+   hud.append(mission, meBox);
+ 
+   const renderMe = (): void => {
+-    who.textContent = me ? `${me.no}번 ${me.name}` : '번호를 골라요';
++    const ban = banNo() ? `${banNo()}반 ` : '';
++    who.textContent = me ? `${ban}${me.no}번 ${me.name}` : `${ban}번호를 골라요`;
+     count.textContent = `📖 ${ever.size} / ${total() || '?'}`;
+   };
+ 
+@@ -123,7 +124,7 @@ export function startHub(isLocked: () => boolean): void {
+     if (document.querySelector('.cl-who')) return;
+     const wrap = el('div', 'cl-who');
+     const box = el('div', 'cl-box');
+-    box.append(el('h2', '', '나는 누구일까요?'), el('p', '', '내 번호를 누르고 이름을 써 주세요.'));
++    box.append(el('h2', '', banNo() ? `${banNo()}반, 나는 누구일까요?` : '나는 누구일까요?'), el('p', '', '내 번호를 누르고 이름을 써 주세요.'));
+     const seats = el('div', 'cl-seats');
+     let pick = me?.no ?? 0;
+     for (let i = 1; i <= CLASSROOM.seats; i++) {
+diff --git a/src/classroom/lock.ts b/src/classroom/lock.ts
+index 465a09f..d395c39 100644
+--- a/src/classroom/lock.ts
++++ b/src/classroom/lock.ts
+@@ -1,7 +1,7 @@
+ // 학생 화면 잠금: 선생님이 끄면 마을 위에 종이 한 장이 덮여서 아무것도 누를 수 없어요.
+ // 게임 코드보다 먼저 실행돼서, 잠겨 있는 동안 터치·마우스·키보드가 게임까지 가지 않게 막아요.
+ 
+-import { connectSwitch, type Live } from './config';
++import { banNo, CLASSROOM, connectSwitch, needClass, urlForClass, type Live } from './config';
+ import { startHub } from './hub';
+ 
+ const css = `
+@@ -20,6 +20,9 @@ const css = `
+ @keyframes cl-draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+ .cl-gate svg path{stroke-dasharray:1;stroke-dashoffset:0}
+ [data-ui="coffee"]{display:none!important}
++.cl-classes{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:10px;margin-top:20px}
++.cl-classes a{display:block;font-size:24px;font-weight:800;padding:16px 0;border:2px solid #2b2925;border-radius:14px;background:#fff;color:#2b2925;text-decoration:none;box-shadow:3px 3px 0 #2b2925}
++.cl-classes a:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #2b2925}
+ `;
+ 
+ const drawing = `<svg viewBox="0 0 200 120" aria-hidden="true">
+@@ -47,10 +50,13 @@ gate.innerHTML = `<div class="cl-card">${drawing}<h1></h1><p></p><small></small>
+ const [title, text, note] = [gate.querySelector('h1')!, gate.querySelector('p')!, gate.querySelector('small')!];
+ 
+ let locked = true;
++const ban = banNo() ? `${banNo()}반 ` : '';
+ 
+ // 잠겨 있는 동안: 게임이 듣는 입력을 모두 여기서 멈춰요 (게임보다 먼저 등록된 캡처 리스너).
+ const block = (e: Event): void => {
+   if (!locked) return;
++  // 잠금 화면 안의 반 고르기 버튼만은 눌려요
++  if (e.target instanceof Element && e.target.closest('[data-cl-allow]')) return;
+   e.stopImmediatePropagation();
+   if (e.cancelable && e.type !== 'keyup') e.preventDefault();
+ };
+@@ -63,7 +69,7 @@ function show(live: Live, open: boolean): void {
+   const words: Record<string, [string, string, string]> = {
+     checking: ['교실에 연결하고 있어요', '잠깐만 기다려 주세요.', '곧 연결돼요'],
+     offline: ['인터넷 연결을 확인하고 있어요', '연결될 때까지 마을이 잠깐 쉬어요.', '다시 연결되면 저절로 이어져요'],
+-    closed: ['마을이 잠시 쉬고 있어요', '선생님이 문을 열면 바로 이어서 지을 수 있어요.', '지금은 선생님 말씀에 귀 기울여요 👂'],
++    closed: [`${ban}마을이 잠시 쉬고 있어요`, '선생님이 문을 열면 바로 이어서 지을 수 있어요.', '지금은 선생님 말씀에 귀 기울여요 👂'],
+     error: ['교실에 연결할 수 없어요', live.error, '선생님께 알려 주세요'],
+     open: ['', '', ''],
+   };
+@@ -77,8 +83,30 @@ function show(live: Live, open: boolean): void {
+   if (locked && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+ }
+ 
++/** 주소에 반이 없으면: 몇 반인지 먼저 골라요 (반마다 잠금·순위판이 따로라서). */
++function pickClass(): void {
++  gate.classList.remove('cl-wait');
++  title.textContent = '우리 반을 골라요';
++  text.textContent = '내가 몇 반인지 눌러 주세요.';
++  note.remove();
++  const box = document.createElement('div');
++  box.className = 'cl-classes';
++  for (let n = 1; n <= CLASSROOM.classes; n++) {
++    const a = document.createElement('a');
++    a.href = urlForClass(n);
++    a.textContent = `${n}반`;
++    box.append(a);
++  }
++  box.setAttribute('data-cl-allow', '');
++  gate.querySelector('.cl-card')!.append(box);
++}
++
+ const mount = (): void => {
+   document.body.append(gate);
++  if (needClass()) {
++    pickClass();
++    return;
++  }
+   connectSwitch(show);
+   startHub(() => locked);
+ };
+diff --git a/src/classroom/teacher.ts b/src/classroom/teacher.ts
+index 0612288..ea86437 100644
+--- a/src/classroom/teacher.ts
++++ b/src/classroom/teacher.ts
+@@ -2,7 +2,7 @@
+ 
+ import { ENTRIES, GROUPS } from '@/guide/entries';
+ import ko from '@/i18n/locales/ko.json';
+-import { base, CLASSROOM, connectSwitch, DEMO, roomName, store, type Live, type Player, type Settings, type Shot } from './config';
++import { banNo, base, CLASSROOM, connectSwitch, needClass, roomName, store, urlForClass, type Live, type Player, type Settings, type Shot } from './config';
+ 
+ const KO = ko as Record<string, unknown>;
+ const tr = (s: string): string => (typeof KO[s] === 'string' ? (KO[s] as string) : s);
+@@ -18,15 +18,33 @@ const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = ''):
+   return n;
+ };
+ const room = roomName();
+-const PIN_KEY = 'lc_teacher_' + room;
++const PIN_KEY = 'lc_teacher';
++void room;
+ 
+-// ── 학생 주소 ───────────────────────────────────────────────────────────
+-const q: string[] = [];
+-if (room !== CLASSROOM.room) q.push('room=' + encodeURIComponent(room));
+-if (DEMO) q.push('demo');
+-const studentUrl = new URL('./', location.href).href + (q.length ? '?' + q.join('&') : '');
++// ── 반과 학생 주소 ──────────────────────────────────────────────────────
++const studentPage = new URL('./', location.href).pathname;
++const BAN = banNo();
++const studentUrl = BAN ? urlForClass(BAN, studentPage) : new URL('./', location.href).href + location.search;
+ $('student').setAttribute('href', studentUrl);
+ $('addr').textContent = studentUrl;
++const CLASS_LABEL = BAN ? `${BAN}반 ` : '';
++if (BAN) {
++  $('head').textContent = `✏️ 우리반 리틀 시티 · ${BAN}반 선생님`;
++  document.title = `${BAN}반 · 우리반 리틀 시티 선생님`;
++}
++{
++  const bar = $('classbar');
++  const pick = $('pickclass');
++  bar.append(h('span', '', '반 바꾸기'));
++  for (let n = 1; n <= CLASSROOM.classes; n++) {
++    const a = h('a', n === BAN ? 'on' : '', `${n}반`);
++    a.href = urlForClass(n);
++    bar.append(a);
++    const b = h('a', '', `${n}반`);
++    b.href = urlForClass(n);
++    pick.append(b);
++  }
++}
+ 
+ // ── 비밀번호 ────────────────────────────────────────────────────────────
+ const pinOk = (): boolean => {
+@@ -38,8 +56,12 @@ const pinOk = (): boolean => {
+ };
+ function gate(): void {
+   const need = !!CLASSROOM.teacherPin && !pinOk();
++  const choose = !need && needClass();
+   $('pin').classList.toggle('hidden', !need);
+-  $('app').classList.toggle('hidden', need);
++  $('choose').classList.toggle('hidden', !choose);
++  $('classbar').classList.toggle('hidden', need || choose);
++  $('student').classList.toggle('hidden', need || choose);
++  $('app').classList.toggle('hidden', need || choose);
+ }
+ $('pin-form').addEventListener('submit', (e) => {
+   e.preventDefault();
+@@ -75,7 +97,7 @@ function renderLock(): void {
+   const ready = live.loaded && live.connected && !live.error;
+   $('lockcard').className = 'card center ' + (open ? 'is-open' : 'is-closed');
+   $('tag').textContent = !ready ? '● 연결 확인 중' : open ? '● 지금 마을 열림' : '● 지금 마을 닫힘';
+-  $('title').textContent = !ready ? '교실에 연결하고 있어요' : open ? '학생들이 마을을 짓고 있어요' : '학생 화면은 잠겨 있어요';
++  $('title').textContent = !ready ? '교실에 연결하고 있어요' : open ? `${CLASS_LABEL}학생들이 마을을 짓고 있어요` : `${CLASS_LABEL}학생 화면은 잠겨 있어요`;
+   $('text').textContent = !ready
+     ? '잠깐만 기다려 주세요.'
+     : open
+@@ -318,7 +340,7 @@ function openTv(): void {
+ }
+ function showRankTv(): void {
+   tvMode = 'rank';
+-  tv.replaceChildren(tvHead('🏆 우리반 도감 순위'), Object.keys(players).length ? rankTable(12) : h('div', 'empty', '아직 기록이 없어요'));
++  tv.replaceChildren(tvHead(`🏆 ${CLASS_LABEL || '우리반 '}도감 순위`), Object.keys(players).length ? rankTable(12) : h('div', 'empty', '아직 기록이 없어요'));
+   openTv();
+ }
+ function showShotTv(i: number): void {
+@@ -333,7 +355,7 @@ function showShotTv(i: number): void {
+   next.onclick = () => showShotTv(tvIndex + 1);
+   const img = h('img', 'big');
+   img.src = s.img;
+-  tv.replaceChildren(tvHead(`📸 ${tvIndex + 1} / ${list.length}`, [prev, next]), img, h('div', 'cap', `${no}번 ${s.name}의 마을`));
++  tv.replaceChildren(tvHead(`📸 ${CLASS_LABEL}${tvIndex + 1} / ${list.length}`, [prev, next]), img, h('div', 'cap', `${CLASS_LABEL}${no}번 ${s.name}의 마을`));
+   openTv();
+ }
+ $('rank-tv').onclick = showRankTv;
+diff --git a/teacher.html b/teacher.html
+index 81e19cf..1d1c3d3 100644
+--- a/teacher.html
++++ b/teacher.html
+@@ -14,6 +14,12 @@
+       header { max-width:1100px; margin:0 auto; padding:22px 20px 0; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+       header b { font-size:21px; letter-spacing:-.3px; }
+       .pill { color:var(--ink); font:inherit; font-size:15px; border:1.5px solid var(--ink); border-radius:999px; padding:7px 15px; text-decoration:none; background:var(--card); cursor:pointer; }
++      .classbar { max-width:1100px; margin:14px auto 0; padding:0 20px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
++      .classbar span { font-size:15px; color:var(--soft); margin-right:4px; }
++      .classbar a { font-size:17px; font-weight:800; padding:8px 18px; border:1.8px solid var(--ink); border-radius:999px; background:#fff; color:var(--ink); text-decoration:none; }
++      .classbar a.on { background:var(--ink); color:var(--card); }
++      .pickclass { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:12px; margin-top:18px; }
++      .pickclass a { font-size:26px; font-weight:800; padding:22px 0; border:2px solid var(--ink); border-radius:16px; background:#fff; color:var(--ink); text-decoration:none; box-shadow:3px 4px 0 var(--ink); text-align:center; }
+       nav.tabs { max-width:1100px; margin:18px auto 0; padding:0 20px; display:flex; gap:8px; flex-wrap:wrap; }
+       nav.tabs button { font:inherit; font-size:16px; font-weight:700; padding:9px 16px; border:1.5px solid var(--ink); border-radius:12px 12px 4px 4px; background:#e9e2d4; cursor:pointer; }
+       nav.tabs button.on { background:var(--card); box-shadow:0 -2px 0 var(--yellow) inset; }
+@@ -86,9 +92,15 @@
+     </style>
+   </head>
+   <body>
+-    <header><b>✏️ 우리반 리틀 시티 · 선생님</b><a class="pill" id="student" target="_blank" rel="noopener">학생 화면 열기 ↗</a></header>
++    <header><b id="head">✏️ 우리반 리틀 시티 · 선생님</b><a class="pill" id="student" target="_blank" rel="noopener">학생 화면 열기 ↗</a></header>
++    <nav id="classbar" class="classbar hidden"></nav>
+ 
+     <main>
++      <section id="choose" class="card center hidden" style="max-width:720px;margin:40px auto 0">
++        <h1>몇 반 화면을 열까요?</h1>
++        <p>반마다 켜기·끄기, 미션, 순위판, 갤러리가 따로예요.</p>
++        <div class="pickclass" id="pickclass"></div>
++      </section>
+       <section id="pin" class="card pin center hidden" style="max-width:520px;margin:40px auto 0">
+         <h1>선생님 비밀번호</h1>
+         <form id="pin-form"><input id="pin-input" type="password" inputmode="numeric" autocomplete="off" /><button class="btn">들어가기</button></form>
 -- 
 2.43.0
 
