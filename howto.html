@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>우리반 리틀 시티 · 규칙 설명</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<style>
+  :root { --paper:#f2ede3; --card:#fbf8f1; --ink:#2b2925; --soft:#6b655b; --line:#d8d0c2;
+          --sea:#9cc9e8; --green:#5f9b6a; --red:#c8553d; --yellow:#f3d36b; --gold:#8a5a14; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--paper); color:var(--ink); overflow:hidden;
+    font-family:"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif; -webkit-font-smoothing:antialiased; word-break:keep-all; }
+  body { background-image:radial-gradient(rgba(43,41,37,.05) 1px, transparent 1px); background-size:6px 6px; }
+
+  /* 무대: 16:9 를 화면에 꽉 맞춰요 */
+  .stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  .deck { position:relative; width:min(100vw, 177.78vh); height:min(56.25vw, 100vh); }
+  .slide { position:absolute; inset:0; padding:5.2% 6% 7%; display:none; }
+  .slide.on { display:flex; animation:in .35s ease-out; }
+  @keyframes in { from { opacity:0; transform:translateY(1.2%); } to { opacity:1; transform:none; } }
+  /* 글자 크기는 무대 너비 기준 (1em = 무대 너비의 1/100) */
+  .deck { font-size:min(1vw, 1.778vh); }
+
+  .kicker { font-size:2.1em; font-weight:800; color:var(--gold); letter-spacing:.02em; margin:0 0 .5em; }
+  h1 { font-size:5.6em; line-height:1.12; margin:0 0 .35em; letter-spacing:-.03em; }
+  h2 { font-size:4.2em; line-height:1.15; margin:0 0 .45em; letter-spacing:-.03em; }
+  p.lead { font-size:2.5em; line-height:1.5; margin:0; color:#4a4640; }
+  b.hl { background:linear-gradient(transparent 58%, rgba(243,211,107,.85) 58%); padding:0 .1em; }
+
+  .split { gap:4%; align-items:center; }
+  .split > .words { flex:1 1 44%; }
+  .split > .pic { flex:1 1 52%; display:flex; flex-direction:column; gap:1.2em; align-items:center; }
+  .shot { display:block; max-width:100%; max-height:100%; border:.25em solid var(--ink); border-radius:1.4em .9em 1.6em 1em;
+          box-shadow:.6em .7em 0 rgba(43,41,37,.85); background:#fff; }
+  .note { font-size:1.6em; color:var(--soft); text-align:center; }
+
+  ol.steps, ul.list { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:.75em; }
+  ol.steps li, ul.list li { font-size:2.6em; line-height:1.35; display:flex; gap:.55em; align-items:flex-start; }
+  ol.steps li .n { flex:none; width:1.55em; height:1.55em; border-radius:50%; background:var(--ink); color:var(--card);
+    display:flex; align-items:center; justify-content:center; font-weight:800; font-size:.85em; margin-top:.05em; }
+  ul.list li .i { flex:none; width:1.4em; text-align:center; }
+  li small { display:block; font-size:.66em; color:var(--soft); margin-top:.15em; line-height:1.4; }
+
+  .drawers { display:grid; grid-template-columns:1fr 1fr; gap:1.4em 2.4em; width:100%; }
+  .drawer { display:flex; flex-direction:column; gap:.6em; }
+  .drawer .tab { font-size:2.2em; font-weight:800; }
+  .drawer .tab span { font-size:.68em; font-weight:500; color:var(--soft); margin-left:.4em; }
+  .drawer img { width:100%; border:.2em solid var(--ink); border-radius:1em; box-shadow:.4em .45em 0 rgba(43,41,37,.8); }
+
+  .recipes { display:grid; grid-template-columns:1fr 1fr; gap:1.2em; }
+  .recipe { background:var(--card); border:.2em solid var(--ink); border-radius:1.2em 1.5em 1em 1.7em; padding:1em 1.3em;
+    box-shadow:.4em .45em 0 rgba(43,41,37,.8); }
+  .recipe h3 { margin:0 0 .25em; font-size:2.5em; }
+  .recipe p { margin:0; font-size:1.75em; line-height:1.45; color:#4a4640; }
+
+  .rule { display:flex; gap:1em; align-items:center; background:var(--card); border:.22em solid var(--ink); border-radius:1.4em;
+    padding:1em 1.4em; box-shadow:.45em .5em 0 rgba(43,41,37,.85); }
+  .rule .big { font-size:6em; font-weight:900; line-height:1; }
+  .rule .t { font-size:2.5em; line-height:1.4; }
+
+  .center { flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .cover { padding:0; overflow:hidden; }
+  .cover img.bg { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .cover .card { position:absolute; left:5%; top:9%; max-width:52%; background:rgba(251,248,241,.95); border:.3em solid var(--ink);
+    border-radius:2em 2.6em 1.8em 2.8em; box-shadow:.8em .9em 0 rgba(43,41,37,.85); padding:3.2em 3.4em; }
+  .cover .card h1 { font-size:6.4em; margin-bottom:.25em; }
+
+  .promise { display:grid; grid-template-columns:1fr 1fr; gap:1.4em; width:100%; margin-top:1.2em; }
+  .promise div { background:var(--card); border:.22em solid var(--ink); border-radius:1.3em; padding:1.3em 1.5em;
+    box-shadow:.4em .45em 0 rgba(43,41,37,.85); font-size:2.6em; line-height:1.4; display:flex; gap:.6em; align-items:center; }
+  .promise div span { font-size:1.4em; }
+
+  /* 아래 진행 막대와 버튼 */
+  .bar { position:fixed; left:0; right:0; bottom:0; height:.5vh; background:rgba(43,41,37,.12); }
+  .bar i { display:block; height:100%; background:var(--ink); transition:width .3s; }
+  .nav { position:fixed; right:1.6vh; bottom:1.8vh; display:flex; gap:1vh; align-items:center; font-size:1.8vh; z-index:5; opacity:.35; transition:opacity .2s; }
+  .nav:hover { opacity:1; }
+  .nav button { font:inherit; font-weight:700; padding:.6em 1em; border:2px solid var(--ink); border-radius:999px; background:var(--card); cursor:pointer; }
+  .nav .count { font-weight:700; color:var(--soft); min-width:4em; text-align:center; }
+  .hit { position:fixed; top:0; bottom:0; width:30%; z-index:2; cursor:pointer; }
+  .hit.prev { left:0; } .hit.next { right:0; }
+</style>
+</head>
+<body>
+<div class="stage"><div class="deck" id="deck">
+
+  <!-- 1. 표지 -->
+  <section class="slide cover">
+    <img class="bg" src="howto/town.jpg" alt="" />
+    <div class="card">
+      <p class="kicker" id="cover-class">우리반 리틀 시티</p>
+      <h1>블록을 놓으면<br />마을이 저절로<br />자라요</h1>
+      <p class="lead">특별한 건물을 찾아 <b class="hl">도감</b>을 채워 봐요!</p>
+    </div>
+  </section>
+
+  <!-- 2. 시작하기 -->
+  <section class="slide split">
+    <div class="words">
+      <p class="kicker">시작하기</p>
+      <h2>내 태블릿에서<br />이렇게 들어가요</h2>
+      <ol class="steps">
+        <li><span class="n">1</span><span>선생님이 알려 준 <b>주소</b>를 열어요</span></li>
+        <li><span class="n">2</span><span><b>우리 반</b>을 눌러요</span></li>
+        <li><span class="n">3</span><span>내 <b>번호</b>를 누르고 <b>진짜 이름</b>을 써요<small>번호를 잘못 골랐으면 왼쪽 위 내 이름을 눌러 다시 골라요</small></span></li>
+      </ol>
+    </div>
+    <div class="pic" style="flex-direction:row;gap:2em">
+      <img class="shot" src="howto/class.jpg" alt="반 고르기 화면" style="width:44%" />
+      <img class="shot" src="howto/who.jpg" alt="번호와 이름 넣기 화면" style="width:44%" />
+    </div>
+  </section>
+
+  <!-- 3. 잠금 -->
+  <section class="slide split">
+    <div class="words">
+      <p class="kicker">가장 중요한 약속</p>
+      <h2>이 화면이 뜨면<br /><b class="hl">손을 떼고</b><br />선생님을 봐요</h2>
+      <p class="lead">선생님이 마을 문을 닫으면 아무것도 누를 수 없어요.<br />지은 마을은 그대로 있으니 걱정 마세요!</p>
+    </div>
+    <div class="pic"><img class="shot" src="howto/locked.jpg" alt="잠금 화면" style="width:100%" /></div>
+  </section>
+
+  <!-- 4. 블록 놓기 -->
+  <section class="slide" style="flex-direction:column">
+    <p class="kicker">블록 놓기</p>
+    <h2 style="margin-bottom:.5em">아래 서랍에서 고르고, 땅을 톡!</h2>
+    <p class="lead" style="font-size:2em;margin:-.4em 0 .9em">위로 <b>쌓으면</b> 높아지고, 땅을 <b>파면</b> 물이 생겨요. 실수하면 오른쪽 위 <b>↶ 되돌리기</b>!</p>
+    <div class="drawers">
+      <div class="drawer"><div class="tab">🏠 건물 <span>집 · 탑 · 등대 · 아치 · 부두 · 풍차…</span></div><img src="howto/tray-build.jpg" alt="건물 서랍" /></div>
+      <div class="drawer"><div class="tab">🟫 바닥 <span>길 · 광장 · 운동장 · 울타리 · 노점</span></div><img src="howto/tray-ground.jpg" alt="바닥 서랍" /></div>
+      <div class="drawer"><div class="tab">🌳 자연 <span>나무 · 정원 · 분수 · 땅 올리기/파기</span></div><img src="howto/tray-nature.jpg" alt="자연 서랍" /></div>
+      <div class="drawer"><div class="tab">🛠️ 도구 <span>바꾸기 · 칠하기 · 지우기</span></div><img src="howto/tray-tools.jpg" alt="도구 서랍" /></div>
+    </div>
+  </section>
+
+  <!-- 5. 마을이 살아나요 -->
+  <section class="slide split">
+    <div class="words">
+      <p class="kicker">마을이 살아나요</p>
+      <h2>블록을 이어 붙이면<br />진짜 마을이 돼요</h2>
+      <ul class="list">
+        <li><span class="i">🏘️</span><span>지붕·창문·다리가 저절로 생겨요</span></li>
+        <li><span class="i">🚶</span><span>주민들이 이사 와서 돌아다녀요</span></li>
+        <li><span class="i">🦋</span><span><b>날개 버튼</b>을 누르면 마을 안으로<br />날아 들어가 구경할 수 있어요</span></li>
+      </ul>
+    </div>
+    <div class="pic"><img class="shot" src="howto/fly.jpg" alt="날아서 구경하기" style="width:100%" /></div>
+  </section>
+
+  <!-- 6. 특별한 건물 -->
+  <section class="slide split">
+    <div class="words" style="flex-basis:58%">
+      <p class="kicker">특별한 건물 찾기</p>
+      <h2>블록을 <b class="hl">어떻게</b> 놓느냐에 따라<br />특별한 건물이 생겨요</h2>
+      <div class="recipes">
+        <div class="recipe"><h3>🗼 등대</h3><p>바다 가까이에 블록을<br />4개 이상 쌓기</p></div>
+        <div class="recipe"><h3>⛪ 예배당</h3><p>2칸 이상 긴 집을<br />3층 이상 탑 옆에</p></div>
+        <div class="recipe"><h3>🕰️ 시계탑</h3><p>3×3 이상 광장 가까이에<br />4층 이상 탑</p></div>
+        <div class="recipe"><h3>⚽ 축구장</h3><p>운동장을 4×6 이상<br />넓게 칠하기</p></div>
+      </div>
+    </div>
+    <div class="pic" style="flex-basis:36%"><img class="shot" src="howto/growing.jpg" alt="새로 찾았어요 알림" style="width:100%" />
+      <p class="note">새 건물이 생기면 <b>“✨ 새로 찾았어요!”</b></p></div>
+  </section>
+
+  <!-- 7. 도감과 찾기 모드 -->
+  <section class="slide split">
+    <div class="words">
+      <p class="kicker">📖 도감</p>
+      <h2>찾은 건물은<br />도감에 ✓ 표시돼요</h2>
+      <ul class="list">
+        <li><span class="i">❓</span><span>아직 못 찾은 건물은 <b>???</b> 와 그림자</span></li>
+        <li><span class="i">💡</span><span>막히면 <b>힌트 보기</b>를 눌러요</span></li>
+        <li><span class="i">📖</span><span>왼쪽 위 <b>📖 숫자</b>를 누르면 도감이 열려요</span></li>
+      </ul>
+    </div>
+    <div class="pic" style="flex-basis:34%"><img class="shot" src="howto/guide.jpg" alt="도감 화면" style="height:100%;max-height:80vh" /></div>
+  </section>
+
+  <!-- 8. 점수 규칙 -->
+  <section class="slide" style="flex-direction:column">
+    <p class="kicker">🏆 순위는 이렇게 정해요</p>
+    <h2>도감을 많이 채운 사람이 1등!</h2>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.6em;margin-top:.4em">
+      <div class="rule"><div class="big">+1</div><div class="t">특별한 건물 <b>1가지</b>를<br />처음 만들 때마다 1점</div></div>
+      <div class="rule"><div class="big">💥</div><div class="t">마을을 부숴도<br /><b>한 번 찾은 건 안 사라져요</b></div></div>
+      <div class="rule"><div class="big">🔁</div><div class="t">같은 건물을 또 만들면<br />점수는 그대로예요</div></div>
+      <div class="rule"><div class="big">🚫</div><div class="t">‘마을 키우기’(저절로 다 짓기)는<br />대결 중엔 <b>막혀 있어요</b></div></div>
+    </div>
+  </section>
+
+  <!-- 9. 미션 -->
+  <section class="slide split">
+    <div class="words">
+      <p class="kicker">🎯 선생님 미션</p>
+      <h2>미션이 오면<br />왼쪽 위를 봐요</h2>
+      <p class="lead">미션 속 건물을 다 만들면<br /><b class="hl">✅ 미션 완료!</b> 로 저절로 바뀌어요.<br />누가 먼저 끝냈는지 선생님 화면에 떠요.</p>
+    </div>
+    <div class="pic">
+      <img class="shot" src="howto/mission.jpg" alt="미션 카드" style="width:70%" />
+      <div style="font-size:4em">⬇</div>
+      <img class="shot" src="howto/mission-done.jpg" alt="미션 완료 카드" style="width:70%" />
+    </div>
+  </section>
+
+  <!-- 10. 장난 서랍 -->
+  <section class="slide split">
+    <div class="words">
+      <p class="kicker">💥 장난 서랍</p>
+      <h2>번개·폭탄·UFO로<br />내 마을을 부술 수도 있어요</h2>
+      <p class="lead">부서져도 주민들이 다시 지어요.<br /><b>수리</b> 도구로 고칠 수도 있어요.<br />도감 기록은 그대로 남아요!</p>
+    </div>
+    <div class="pic"><img class="shot" src="howto/tray-mischief.jpg" alt="장난 서랍" style="width:100%" /></div>
+  </section>
+
+  <!-- 11. 자랑하기 -->
+  <section class="slide split">
+    <div class="words">
+      <p class="kicker">📸 자랑하기</p>
+      <h2>다 지었으면<br />선생님께 보내요</h2>
+      <p class="lead">왼쪽 위 <b>📸 자랑하기</b>를 누르면<br />지금 내 마을 사진이 TV 갤러리에 올라가요.<br />다시 누르면 새 사진으로 바뀌어요.</p>
+      <img class="shot" src="howto/hud.jpg" alt="자랑하기 버튼" style="width:70%;margin-top:1.6em" />
+    </div>
+    <div class="pic"><img class="shot" src="howto/gallery.jpg" alt="TV 갤러리" style="width:100%" /></div>
+  </section>
+
+  <!-- 12. 약속 -->
+  <section class="slide center">
+    <p class="kicker">우리의 약속</p>
+    <h2>즐겁게 짓기 위해 지켜요</h2>
+    <div class="promise">
+      <div><span>✋</span>잠금 화면이 뜨면 손 떼고 듣기</div>
+      <div><span>🪪</span>번호와 이름은 진짜 내 것으로</div>
+      <div><span>🤝</span>친구 태블릿은 눈으로만 구경</div>
+      <div><span>🤫</span>찾는 법은 스스로! 정답 외치지 않기</div>
+    </div>
+  </section>
+
+  <!-- 13. 시작 -->
+  <section class="slide cover">
+    <img class="bg" src="howto/growing.jpg" alt="" />
+    <div class="card" style="left:auto;right:6%;top:auto;bottom:10%;text-align:center">
+      <h1 style="font-size:7em">준비됐나요?</h1>
+      <p class="lead">선생님이 <b class="hl">마을 문</b>을 열면 시작!</p>
+    </div>
+  </section>
+
+</div></div>
+
+<div class="hit prev" id="prev-hit"></div><div class="hit next" id="next-hit"></div>
+<div class="bar"><i id="bar"></i></div>
+<div class="nav"><button id="prev">◀</button><span class="count" id="count"></span><button id="next">▶</button><button id="full">⛶ 전체 화면</button></div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')];
+  const ban = Number(new URLSearchParams(location.search).get('ban'));
+  if (ban >= 1 && ban <= 20) document.getElementById('cover-class').textContent = `${ban}반 · 우리반 리틀 시티`;
+  let i = Math.max(0, Math.min(slides.length - 1, (Number(location.hash.slice(1)) || 1) - 1));
+  function go(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('on', k === i));
+    document.getElementById('count').textContent = `${i + 1} / ${slides.length}`;
+    document.getElementById('bar').style.width = `${(100 * (i + 1)) / slides.length}%`;
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  document.getElementById('prev').onclick = document.getElementById('prev-hit').onclick = () => go(i - 1);
+  document.getElementById('next').onclick = document.getElementById('next-hit').onclick = () => go(i + 1);
+  document.getElementById('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  addEventListener('keydown', (e) => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(i + 1); }
+    if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(i - 1); }
+    if (e.key === 'Home') go(0);
+    if (e.key === 'End') go(slides.length - 1);
+    if (e.key === 'f' || e.key === 'F') document.getElementById('full').click();
+  });
+  go(i);
+</script>
+</body>
+</html>
