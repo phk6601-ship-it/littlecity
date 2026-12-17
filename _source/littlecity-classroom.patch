@@ -1,7 +1,7 @@
 From fc5ea304617432a4a931012724341fbc9c0bba87 Mon Sep 17 00:00:00 2001
 From: claude <noreply@anthropic.com>
 Date: Tue, 1 Dec 2026 23:07:15 +0900
-Subject: [PATCH 1/5] Classroom version: teacher lock, find mode, missions,
+Subject: [PATCH 1/6] Classroom version: teacher lock, find mode, missions,
  ranking, gallery
 
 ---
@@ -1306,7 +1306,7 @@ index 19eed44..04196cc 100644
 From b59073a1fe0bd88ab11147bb98cb15265b955875 Mon Sep 17 00:00:00 2001
 From: claude <noreply@anthropic.com>
 Date: Wed, 2 Dec 2026 09:05:05 +0900
-Subject: [PATCH 2/5] Use shared paperboom Firebase with anonymous sign-in
+Subject: [PATCH 2/6] Use shared paperboom Firebase with anonymous sign-in
 
 ---
  src/classroom/config.ts | 26 +++++++++++++++-----------
@@ -1372,7 +1372,7 @@ index 99f919d..9f2f2c5 100644
 From c4b58323896a379b559c16ed08ae1e132b289d3a Mon Sep 17 00:00:00 2001
 From: claude <noreply@anthropic.com>
 Date: Wed, 2 Dec 2026 10:20:46 +0900
-Subject: [PATCH 3/5] Per-class rooms (?ban=1..5): separate lock, missions,
+Subject: [PATCH 3/6] Per-class rooms (?ban=1..5): separate lock, missions,
  ranking, gallery
 
 ---
@@ -1663,7 +1663,7 @@ index 81e19cf..1d1c3d3 100644
 From 2db9a16d5d597b472eb4d7b766746a020dd17055 Mon Sep 17 00:00:00 2001
 From: claude <noreply@anthropic.com>
 Date: Wed, 2 Dec 2026 10:25:37 +0900
-Subject: [PATCH 4/5] Teacher can delete a student's record and photo; that
+Subject: [PATCH 4/6] Teacher can delete a student's record and photo; that
  tablet starts over
 
 ---
@@ -1821,7 +1821,7 @@ index 1d1c3d3..b849433 100644
 From 51367f44a7f9bb12d472809f3f6cbb50518fadc8 Mon Sep 17 00:00:00 2001
 From: claude <noreply@anthropic.com>
 Date: Thu, 10 Dec 2026 11:56:34 +0900
-Subject: [PATCH 5/5] Teacher demo mode (&teacher), TV explanation screen
+Subject: [PATCH 5/6] Teacher demo mode (&teacher), TV explanation screen
  (howto.html)
 
 ---
@@ -38641,6 +38641,343 @@ index b849433..0a0fb41 100644
              <div id="warn"></div>
            </div>
          </section>
+-- 
+2.43.0
+
+
+From c6d3154899894d34f9e62099bfc5681d92b658f9 Mon Sep 17 00:00:00 2001
+From: claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 11:50:11 +0900
+Subject: [PATCH 6/6] Teacher can send building hints to student tablets
+
+---
+ src/classroom/config.ts  |   2 +
+ src/classroom/hub.ts     | 105 ++++++++++++++++++++++++++++++++++++++-
+ src/classroom/teacher.ts |  84 +++++++++++++++++++++++++++++++
+ teacher.html             |  37 ++++++++++++++
+ 4 files changed, 226 insertions(+), 2 deletions(-)
+
+diff --git a/src/classroom/config.ts b/src/classroom/config.ts
+index 735e11c..27b457e 100644
+--- a/src/classroom/config.ts
++++ b/src/classroom/config.ts
+@@ -211,6 +211,8 @@ export interface Settings {
+   round?: number;
+   /** 선생님이 지운 번호: { 번호: 지운 시각 } — 그 태블릿은 번호 고르기부터 다시 */
+   reset?: Record<string, number>;
++  /** 선생님이 보낸 힌트: 건물(id)과 보여 줄 문장. 없애면 null */
++  hint?: { id?: string; text: string; at: number } | null;
+   mission?: { ids: string[]; title: string; at: number } | null;
+ }
+ export interface Player {
+diff --git a/src/classroom/hub.ts b/src/classroom/hub.ts
+index 4354787..1b39584 100644
+--- a/src/classroom/hub.ts
++++ b/src/classroom/hub.ts
+@@ -11,7 +11,7 @@ const lc = (): Lc | null => ((window as unknown as { __lc?: Lc }).__lc?.ui?.guid
+ 
+ const TEACHER_MODE = new URLSearchParams(location.search).has('teacher');
+ const room = roomName() + (TEACHER_MODE ? '_teacher' : '');
+-const K = { me: 'lc_me_' + room, found: 'lc_found_' + room, round: 'lc_round_' + room, mdone: 'lc_mdone_' + room, reset: 'lc_reset_' + room };
++const K = { me: 'lc_me_' + room, found: 'lc_found_' + room, round: 'lc_round_' + room, mdone: 'lc_mdone_' + room, reset: 'lc_reset_' + room, hint: 'lc_hint_' + room };
+ const ls = {
+   get<T>(k: string, d: T): T {
+     try {
+@@ -67,6 +67,23 @@ body:has(.lc-menu:not([hidden])) .cl-hud{display:none}
+ .cl-find .lc-guide-group:not(.lc-guide-auto) .lc-guide-entry[data-entry]:not([data-ever]):not([data-hint]) .lc-guide-words>p{display:none}
+ .cl-hint{display:none;margin-top:6px;font:inherit;font-size:13px;font-weight:700;border:1.2px dashed #8a8378;border-radius:999px;background:transparent;padding:3px 10px;cursor:pointer;color:#6b655b}
+ .cl-find .lc-guide-group:not(.lc-guide-auto) .lc-guide-entry[data-entry]:not([data-ever]):not([data-hint]) .cl-hint{display:inline-block}
++/* 선생님 힌트 카드 */
++.cl-hintcard{position:fixed;left:50%;top:64px;transform:translateX(-50%);z-index:58;width:min(620px,calc(100vw - 24px));
++  background:#fffaf0;border:2.5px solid #2b2925;border-radius:18px 22px 16px 24px;box-shadow:5px 6px 0 rgba(43,41,37,.85),0 0 40px rgba(255,181,71,.35);
++  font-family:"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;color:#2b2925;overflow:hidden;animation:cl-drop .45s cubic-bezier(.2,.9,.3,1.3)}
++@keyframes cl-drop{from{transform:translate(-50%,-30px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
++.cl-hintcard .hd{display:flex;align-items:center;gap:8px;padding:10px 14px;background:#f3d36b;border-bottom:2px solid #2b2925;font-weight:800;font-size:17px}
++.cl-hintcard .hd small{margin-left:auto;font-weight:600;font-size:13px;opacity:.75}
++.cl-hintcard .bd{display:flex;gap:14px;padding:14px;align-items:flex-start}
++.cl-hintcard img{width:200px;height:150px;object-fit:cover;border-radius:12px;border:2px solid #2b2925;background:#efe9dc;flex:none}
++.cl-hintcard h3{margin:0 0 6px;font-size:24px;letter-spacing:-.5px}
++.cl-hintcard p{margin:0;font-size:19px;line-height:1.55;font-weight:600}
++.cl-hintcard .when{display:inline-block;margin-bottom:6px;font-size:14px;background:#e6eefc;color:#2c4a8a;border-radius:8px;padding:2px 8px}
++.cl-hintcard .ft{display:flex;gap:8px;padding:0 14px 14px}
++.cl-hintcard .ft button{flex:1;font:inherit;font-size:17px;font-weight:800;padding:12px;border:2px solid #2b2925;border-radius:12px;background:#fff;cursor:pointer;box-shadow:2px 3px 0 #2b2925}
++.cl-hintcard .ft button.ok{background:#f3d36b}
++@media (max-width:640px){.cl-hintcard .bd{flex-direction:column}.cl-hintcard img{width:100%;height:auto;aspect-ratio:4/3}}
++.cl-hintbtn{background:#fff3cd!important}
+ /* 선생님이 허락하기 전엔 '마을 키우기'(자동 완성)를 숨겨요: 순위판이 공평하도록 */
+ body:not(.cl-grow) [data-menu="grow"]{display:none!important}
+ `;
+@@ -112,7 +129,88 @@ export function startHub(isLocked: () => boolean, teacher = false): void {
+   const count = el('span', 'cl-n');
+   const shoot = el('button', 'cl-btn', '📸 자랑하기');
+   meBox.append(who, count, shoot);
+-  hud.append(mission, meBox);
++  const hintAgain = el('button', 'cl-box cl-btn cl-hintbtn', '💡 선생님 힌트 다시 보기');
++  hintAgain.hidden = true;
++  hud.append(hintAgain, mission, meBox);
++
++  // ── 선생님 힌트 ─────────────────────────────────────────────────────
++  let hintCard: HTMLElement | null = null;
++  const chime = (): void => {
++    try {
++      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
++      const ac = new AC();
++      [784, 1047, 1319].forEach((f, i) => {
++        const o = ac.createOscillator();
++        const g = ac.createGain();
++        o.frequency.value = f;
++        g.gain.setValueAtTime(0.0001, ac.currentTime + i * 0.1);
++        g.gain.exponentialRampToValueAtTime(0.15, ac.currentTime + i * 0.1 + 0.02);
++        g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + i * 0.1 + 0.5);
++        o.connect(g).connect(ac.destination);
++        o.start(ac.currentTime + i * 0.1);
++        o.stop(ac.currentTime + i * 0.1 + 0.6);
++      });
++    } catch {
++      /* 소리가 막혀 있어도 괜찮아요 */
++    }
++  };
++  function closeHint(): void {
++    hintCard?.remove();
++    hintCard = null;
++    hintAgain.hidden = !settings.hint;
++  }
++  function showHint(withSound: boolean): void {
++    const hint = settings.hint;
++    closeHint();
++    if (!hint) return;
++    const card = el('div', 'cl-hintcard');
++    card.setAttribute('role', 'dialog');
++    const hd = el('div', 'hd', '💡 선생님 힌트');
++    hd.append(el('small', '', '보고 그대로 따라 지어 봐요!'));
++    const bd = el('div', 'bd');
++    const words = el('div');
++    if (hint.id) {
++      const img = el('img');
++      img.src = `${import.meta.env.BASE_URL}guide/${hint.id}.webp`;
++      img.alt = '';
++      bd.append(img);
++      words.append(el('h3', '', nameOf(hint.id)));
++      const whenText = document.querySelector(`.lc-guide-entry[data-entry="${hint.id}"] .lc-guide-when`)?.textContent || '';
++      if (whenText) words.append(el('span', 'when', '🕒 ' + whenText));
++      // 찾기 모드에서도 이 건물은 만드는 법이 보이게
++      document.querySelector(`.lc-guide-entry[data-entry="${hint.id}"]`)?.setAttribute('data-hint', '');
++    }
++    words.append(el('p', '', hint.text));
++    bd.append(words);
++    const ft = el('div', 'ft');
++    const ok = el('button', 'ok', '👍 알겠어요');
++    ok.onclick = () => closeHint();
++    ft.append(ok);
++    if (hint.id) {
++      const book = el('button', '', '📖 도감에서 보기');
++      book.onclick = () => {
++        closeHint();
++        lc()?.ui.guide.open();
++        setTimeout(() => document.querySelector(`.lc-guide-entry[data-entry="${hint.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300);
++      };
++      ft.append(book);
++    }
++    card.append(hd, bd, ft);
++    card.addEventListener('keydown', (e) => e.stopPropagation());
++    document.body.append(card);
++    hintCard = card;
++    hintAgain.hidden = true;
++    if (withSound) chime();
++  }
++  hintAgain.onclick = () => showHint(false);
++  function onHint(): void {
++    const at = Number(settings.hint?.at) || 0;
++    if (!settings.hint) return closeHint();
++    if (at !== ls.get<number>(K.hint, 0)) {
++      ls.set(K.hint, at);
++      showHint(true);
++    } else if (!hintCard) hintAgain.hidden = false;
++  }
+ 
+   const renderMe = (): void => {
+     if (teacher) {
+@@ -326,6 +424,9 @@ export function startHub(isLocked: () => boolean, teacher = false): void {
+         if (!isLocked()) askWho();
+       }
+       scan();
++      // 도감 화면이 준비된 뒤에 힌트를 띄워요
++      const tryHint = (): void => (lc() ? onHint() : void setTimeout(tryHint, 500));
++      tryHint();
+     });
+   });
+ }
+diff --git a/src/classroom/teacher.ts b/src/classroom/teacher.ts
+index 771954c..e9a0ecc 100644
+--- a/src/classroom/teacher.ts
++++ b/src/classroom/teacher.ts
+@@ -167,6 +167,88 @@ $<HTMLInputElement>('grow').onchange = async (e) => {
+   }
+ };
+ 
++// ── 힌트 보내기 ─────────────────────────────────────────────────────────
++const pic = (id: string): string => new URL(`guide/${id}.webp`, location.href).pathname;
++let hintPick = '';
++function buildHintList(): void {
++  const box = $('hint-list');
++  box.replaceChildren();
++  const q = $<HTMLInputElement>('hint-q').value.trim();
++  for (const g of GROUPS) {
++    const list = LIST.filter((e) => e.group === g.id && (!q || NAME.get(e.id)!.includes(q)));
++    if (!list.length) continue;
++    box.append(h('h3', '', tr(g.title)));
++    const chips = h('div', 'chips');
++    for (const e of list) {
++      const c = h('button', 'chip' + (e.id === hintPick ? ' sel' : ''), NAME.get(e.id)!);
++      c.type = 'button';
++      c.onclick = () => {
++        hintPick = e.id;
++        box.querySelectorAll('.chip.sel').forEach((x) => x.classList.remove('sel'));
++        c.classList.add('sel');
++        showHintPreview();
++      };
++      chips.append(c);
++    }
++    box.append(chips);
++  }
++  if (!box.children.length) box.append(h('p', '', '찾는 건물이 없어요.'));
++}
++function showHintPreview(): void {
++  const e = LIST.find((x) => x.id === hintPick);
++  const box = $('hint-preview');
++  if (!e) return;
++  const img = h('img');
++  img.src = pic(e.id);
++  img.alt = '';
++  const ta = h('textarea');
++  ta.value = tr(e.how);
++  const send = h('button', 'btn send', '📣 학생들에게 보내기');
++  send.onclick = () => void sendHint({ id: e.id, text: ta.value.trim() || tr(e.how) });
++  const kids: HTMLElement[] = [h('h2', '', '미리 보기'), img, h('h3', '', NAME.get(e.id)!)];
++  if (e.when) kids.push(h('span', 'when', '🕒 ' + tr(e.when)));
++  kids.push(h('p', '', '학생 화면에 보일 문장 (고쳐서 보내도 돼요)'), ta, send);
++  box.className = 'card sticky hp';
++  box.replaceChildren(...kids);
++}
++async function sendHint(hint: { id?: string; text: string }): Promise<void> {
++  if (!hint.text) return;
++  try {
++    const s = await store();
++    await s.update(`${base()}/settings`, { hint: { ...hint, at: Date.now() } });
++  } catch (err) {
++    showError(err);
++  }
++}
++$<HTMLInputElement>('hint-q').oninput = buildHintList;
++$('hint-free-send').onclick = () => {
++  const v = $<HTMLInputElement>('hint-free').value.trim();
++  if (v) void sendHint({ text: v }).then(() => ($<HTMLInputElement>('hint-free').value = ''));
++};
++function renderHintNow(): void {
++  const box = $('hint-now');
++  const hn = (settings as { hint?: { id?: string; text: string; at: number } | null }).hint;
++  if (!hn) return box.replaceChildren();
++  const wrap = h('div', 'sent');
++  if (hn.id) {
++    const img = h('img');
++    img.src = pic(hn.id);
++    wrap.append(img);
++  }
++  const words = h('div');
++  words.append(h('b', '', `📣 지금 학생 화면에 떠 있는 힌트${hn.id ? ' · ' + (NAME.get(hn.id) || '') : ''}`), h('p', '', hn.text));
++  const off = h('button', 'btn ghost', '힌트 내리기');
++  off.onclick = async () => {
++    try {
++      await (await store()).update(`${base()}/settings`, { hint: null });
++    } catch (err) {
++      showError(err);
++    }
++  };
++  wrap.append(words, off);
++  box.replaceChildren(wrap);
++}
++
+ // 미션 고르기
+ const picked = new Set<string>();
+ function buildGroups(): void {
+@@ -401,6 +483,7 @@ document.addEventListener('keydown', (e) => {
+ });
+ 
+ function renderAll(): void {
++  renderHintNow();
+   renderMission();
+   renderRank();
+   renderGallery();
+@@ -408,6 +491,7 @@ function renderAll(): void {
+ 
+ // ── 연결 ────────────────────────────────────────────────────────────────
+ buildGroups();
++buildHintList();
+ renderAll();
+ void store().then((s) => {
+   s.on(`${base()}/settings`, (v) => {
+diff --git a/teacher.html b/teacher.html
+index 0a0fb41..43d7cd2 100644
+--- a/teacher.html
++++ b/teacher.html
+@@ -41,6 +41,20 @@
+       .btn { font:inherit; font-size:16px; font-weight:700; padding:10px 16px; border:1.8px solid var(--ink); border-radius:12px; background:var(--yellow); cursor:pointer; }
+       .btn.ghost { background:#fff; }
+       .btn.danger { background:#f8e1db; }
++      .hintgrid { display:grid; grid-template-columns:1.25fr 1fr; gap:16px; align-items:start; }
++      .hintgrid .card { margin-top:14px; }
++      .sticky { position:sticky; top:12px; }
++      .hp img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:12px; border:2px solid var(--ink); background:#efe9dc; margin:10px 0; }
++      .hp h3 { font-size:24px; margin:4px 0; }
++      .hp textarea { width:100%; min-height:110px; font:inherit; font-size:17px; line-height:1.55; padding:10px 12px; border:1.5px solid var(--ink); border-radius:10px; resize:vertical; }
++      .hp .when { display:inline-block; font-size:14px; background:#e6eefc; color:#2c4a8a; border-radius:8px; padding:2px 8px; margin-bottom:6px; }
++      .hp .send { width:100%; margin-top:10px; font-size:19px; padding:14px; }
++      .sent { display:flex; gap:14px; align-items:center; background:#fff3cd; border:2px solid #c9a227; border-radius:14px; padding:12px 16px; margin-top:14px; }
++      .sent img { width:96px; height:72px; object-fit:cover; border-radius:8px; border:1.5px solid var(--ink); }
++      .sent div { flex:1; }
++      .sent b { font-size:17px; }
++      .chip.sel { outline:3px solid var(--yellow); outline-offset:1px; }
++      @media (max-width:860px) { .hintgrid { grid-template-columns:1fr; } .sticky { position:static; } }
+       .btn.small { font-size:13px; padding:4px 10px; border-radius:8px; }
+       .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+       .spread { justify-content:space-between; }
+@@ -113,6 +127,7 @@
+       <nav class="tabs">
+         <button data-tab="lock" class="on">🔒 켜기·끄기</button>
+         <button data-tab="mission">🎯 미션·찾기 모드</button>
++        <button data-tab="hint">💡 힌트 보내기</button>
+         <button data-tab="rank">🏆 도감 순위판</button>
+         <button data-tab="gallery">📸 마을 갤러리</button>
+       </nav>
+@@ -166,6 +181,28 @@
+           </div>
+         </section>
+ 
++        <!-- 힌트 보내기 -->
++        <section data-pane="hint" class="hidden">
++          <div id="hint-now"></div>
++          <div class="hintgrid">
++            <div class="card">
++              <h2>💡 어떤 건물 힌트를 보낼까요?</h2>
++              <p>건물을 누르면 오른쪽에 그림과 만드는 법이 나와요. 확인하고 <b>학생들에게 보내기</b>를 누르면 모든 학생 태블릿에 크게 떠요.</p>
++              <input class="text" id="hint-q" placeholder="🔍 건물 이름으로 찾기 (예: 등대)" style="width:100%;margin-top:12px" />
++              <div class="groups" id="hint-list"></div>
++            </div>
++            <div class="card sticky" id="hint-preview">
++              <h2>미리 보기</h2>
++              <p>왼쪽에서 건물을 골라 주세요.</p>
++            </div>
++          </div>
++          <div class="card">
++            <h2>✏️ 직접 쓴 힌트 보내기</h2>
++            <p>건물과 상관없이 하고 싶은 말을 보내요. (예: “광장을 3×3으로 먼저 만들어 보세요!”)</p>
++            <div class="row" style="margin-top:12px"><input class="text" id="hint-free" placeholder="힌트 문장" /><button class="btn" id="hint-free-send">📣 보내기</button></div>
++          </div>
++        </section>
++
+         <!-- 갤러리 -->
+         <section data-pane="gallery" class="hidden">
+           <div class="card">
 -- 
 2.43.0
 
